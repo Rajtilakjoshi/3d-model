@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Reconstruction Preview</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #121927;
+      --text: #e8ecf7;
+      --muted: #9aaccc;
+      --accent: #6ea8ff;
+      --border: #23314d;
+    }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: var(--bg); color: var(--text); font-family: Arial, sans-serif; }
+    #app { display: grid; grid-template-columns: 320px 1fr; height: 100%; }
+    #panel {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 16px;
+      overflow: auto;
+    }
+    #panel h2 { margin: 0 0 10px; font-size: 18px; }
+    #panel p { margin: 6px 0 14px; color: var(--muted); font-size: 13px; line-height: 1.4; }
+    label { display: block; margin: 12px 0 6px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+    select, button, input[type="range"] {
+      width: 100%;
+      padding: 9px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f1521;
+      color: var(--text);
+      font-size: 14px;
+      box-sizing: border-box;
+    }
+    button { cursor: pointer; margin-top: 10px; }
+    button:hover { border-color: var(--accent); }
+    .row { margin-top: 10px; }
+    .small { font-size: 12px; color: var(--muted); line-height: 1.4; }
+    #status {
+      margin-top: 14px;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #0f1521;
+      font-size: 12px;
+      white-space: pre-line;
+      color: var(--muted);
+    }
+    #viewer { position: relative; }
+    #canvas-wrap { width: 100%; height: 100%; }
+    #help {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      font-size: 12px;
+      color: var(--muted);
+      background: rgba(10, 14, 22, 0.7);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <aside id="panel">
+      <h2>3D Preview</h2>
+      <p>Single viewer for all generated outputs (truck + box).</p>
+
+      <label for="asset">Asset</label>
+      <select id="asset">
+        <option value="final_box_cleaned_fast_sparse">Final Box Cleaned Fast (Sparse PLY)</option>
+        <option value="final_box_detailed_glb">Final Box Detailed (GLB)</option>
+        <option value="final_box_detailed_obj">Final Box Detailed (OBJ)</option>
+        <option value="final_box_watertight_glb">Final Box Watertight (GLB)</option>
+        <option value="final_box_sparse_ply">Final Box Sparse Cloud (PLY)</option>
+        <option value="box_cleaned_mesh">Box CLEANED Mesh (OBJ)</option>
+        <option value="box_cleaned_sparse">Box CLEANED Sparse (PLY)</option>
+        <option value="box_cleaned_solid">Box CLEANED Solid Convex (OBJ)</option>
+        <option value="box_cleaned_solid_glb">Box CLEANED Solid Convex (GLB)</option>
+        <option value="box_solid_obb_tight_obj">Box Solid OBB Tight (OBJ)</option>
+        <option value="box_solid_obb_tight_glb">Box Solid OBB Tight (GLB)</option>
+        <option value="box_solid_obb_obj">Box Solid OBB (Best Box Fit OBJ)</option>
+        <option value="box_solid_obb_glb">Box Solid OBB (Best Box Fit GLB)</option>
+        <option value="box_solid_mesh">Box Solid Mesh (Convex OBJ)</option>
+        <option value="box_solid_glb">Box Solid Preview (Convex GLB)</option>
+        <option value="box_mesh">Box Mesh (OBJ)</option>
+        <option value="box_glb">Box Preview (GLB)</option>
+        <option value="box_sparse">Box Sparse Cloud (PLY)</option>
+        <option value="truck_mesh">Truck Mesh (OBJ)</option>
+        <option value="truck_glb">Truck Preview (GLB)</option>
+        <option value="truck_sparse">Truck Sparse Cloud (PLY)</option>
+      </select>
+
+      <div class="row">
+        <label for="pointSize">Point Size</label>
+        <input id="pointSize" type="range" min="0.001" max="0.08" step="0.001" value="0.01" />
+      </div>
+
+      <button id="loadBtn">Load Selected Asset</button>
+      <button id="resetBtn">Reset Camera</button>
+
+      <div id="status">Ready.</div>
+      <p class="small">If model does not load, run with a local server:<br><code>python3 -m http.server 8000</code><br>then open <code>http://localhost:8000/preview_all.html</code></p>
+    </aside>
+
+    <main id="viewer">
+      <div id="canvas-wrap"></div>
+      <div id="help">Drag: rotate | Scroll: zoom | Right-drag: pan</div>
+    </main>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/OBJLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/PLYLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+
+  <script>
+    const ASSETS = {
+      final_box_cleaned_fast_sparse: { path: "box_cleaned_v2_fast_output/sparse_points.ply", type: "ply" },
+      final_box_detailed_glb: { path: "final_box_3d/box_reconstructed_detailed.glb", type: "glb" },
+      final_box_detailed_obj: { path: "final_box_3d/box_reconstructed_detailed.obj", type: "obj" },
+      final_box_watertight_glb: { path: "final_box_3d/box_clean_watertight.glb", type: "glb" },
+      final_box_sparse_ply: { path: "final_box_3d/box_sparse_cloud.ply", type: "ply" },
+      box_cleaned_mesh: { path: "box_cleaned_output/mesh_alpha.obj", type: "obj" },
+      box_cleaned_sparse: { path: "box_cleaned_output/sparse.ply", type: "ply" },
+      box_cleaned_solid: { path: "box_cleaned_output/mesh_solid_convex.obj", type: "obj" },
+      box_cleaned_solid_glb: { path: "box_cleaned_output/box_solid_preview.glb", type: "glb" },
+      box_solid_obb_tight_obj: { path: "box_cpu_output/mesh_solid_obb_tight.obj", type: "obj" },
+      box_solid_obb_tight_glb: { path: "box_cpu_output/box_solid_obb_tight.glb", type: "glb" },
+      box_solid_obb_obj: { path: "box_cpu_output/mesh_solid_obb.obj", type: "obj" },
+      box_solid_obb_glb: { path: "box_cpu_output/box_solid_obb.glb", type: "glb" },
+      box_solid_mesh: { path: "box_cpu_output/mesh_solid_convex.obj", type: "obj" },
+      box_solid_glb:  { path: "box_cpu_output/box_solid_preview.glb", type: "glb" },
+      box_mesh:   { path: "box_cpu_output/mesh_alpha.obj", type: "obj" },
+      box_glb:    { path: "box_cpu_output/box_preview.glb", type: "glb" },
+      box_sparse: { path: "box_cpu_output/sparse.ply", type: "ply" },
+      truck_mesh: { path: "truck2_ultimate_output/mesh_alpha.obj", type: "obj" },
+      truck_glb:  { path: "truck2_ultimate_output/truck_preview.glb", type: "glb" },
+      truck_sparse:{ path: "truck2_ultimate_output/sparse.ply", type: "ply" }
+    };
+
+    const wrap = document.getElementById("canvas-wrap");
+    const statusEl = document.getElementById("status");
+    const pointSizeEl = document.getElementById("pointSize");
+    const assetEl = document.getElementById("asset");
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+    renderer.setClearColor(0x0b0f17, 1);
+    wrap.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(58, wrap.clientWidth / wrap.clientHeight, 0.001, 1000);
+    camera.position.set(1.8, 1.4, 2.2);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+    const dir = new THREE.DirectionalLight(0xffffff, 0.9);
+    dir.position.set(2, 3, 2);
+    scene.add(dir);
+    scene.add(new THREE.GridHelper(3, 20, 0x335077, 0x22334d));
+    scene.add(new THREE.AxesHelper(0.7));
+
+    let current = null;
+    let currentPoints = null;
+
+    const objLoader = new THREE.OBJLoader();
+    const plyLoader = new THREE.PLYLoader();
+    const gltfLoader = new THREE.GLTFLoader();
+
+    function setStatus(msg) {
+      statusEl.textContent = msg;
+    }
+
+    function clearCurrent() {
+      if (!current) return;
+      scene.remove(current);
+      current.traverse?.((child) => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) {
+          if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+          else child.material.dispose();
+        }
+      });
+      current = null;
+      currentPoints = null;
+    }
+
+    function fitCameraToObject(object3D) {
+      const box = new THREE.Box3().setFromObject(object3D);
+      if (box.isEmpty()) return;
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      const maxDim = Math.max(size.x, size.y, size.z);
+      const distance = Math.max(1.2, maxDim * 2.4);
+      camera.position.set(center.x + distance, center.y + distance * 0.6, center.z + distance);
+      controls.target.copy(center);
+      controls.update();
+    }
+
+    function materialForMesh() {
+      return new THREE.MeshStandardMaterial({
+        color: 0xc6d4ea,
+        metalness: 0.08,
+        roughness: 0.82,
+        side: THREE.DoubleSide
+      });
+    }
+
+    function loadAsset(key) {
+      const asset = ASSETS[key];
+      if (!asset) return;
+      clearCurrent();
+      setStatus("Loading:\n" + asset.path);
+
+      if (asset.type === "obj") {
+        objLoader.load(asset.path, (obj) => {
+          obj.traverse((c) => { if (c.isMesh) c.material = materialForMesh(); });
+          current = obj;
+          scene.add(current);
+          fitCameraToObject(current);
+          setStatus("Loaded OBJ:\n" + asset.path);
+        }, undefined, (e) => setStatus("Failed to load OBJ:\n" + asset.path + "\n" + e.message));
+      } else if (asset.type === "ply") {
+        plyLoader.load(asset.path, (geometry) => {
+          geometry.computeVertexNormals();
+          const points = new THREE.Points(
+            geometry,
+            new THREE.PointsMaterial({ color: 0x8ec0ff, size: parseFloat(pointSizeEl.value) })
+          );
+          current = points;
+          currentPoints = points;
+          scene.add(current);
+          fitCameraToObject(current);
+          setStatus("Loaded PLY cloud:\n" + asset.path);
+        }, undefined, (e) => setStatus("Failed to load PLY:\n" + asset.path + "\n" + e.message));
+      } else if (asset.type === "glb") {
+        gltfLoader.load(asset.path, (gltf) => {
+          current = gltf.scene;
+          scene.add(current);
+          fitCameraToObject(current);
+          setStatus("Loaded GLB:\n" + asset.path);
+        }, undefined, (e) => setStatus("Failed to load GLB:\n" + asset.path + "\n" + e.message));
+      }
+    }
+
+    document.getElementById("loadBtn").addEventListener("click", () => loadAsset(assetEl.value));
+    assetEl.addEventListener("change", () => loadAsset(assetEl.value));
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      camera.position.set(1.8, 1.4, 2.2);
+      controls.target.set(0, 0, 0);
+      controls.update();
+    });
+    pointSizeEl.addEventListener("input", () => {
+      if (currentPoints) currentPoints.material.size = parseFloat(pointSizeEl.value);
+    });
+
+    window.addEventListener("resize", () => {
+      camera.aspect = wrap.clientWidth / wrap.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    // Auto-load first available option.
+    loadAsset(assetEl.value);
+  </script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+# Python cache/build
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+build/
+dist/
+*.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+
+# OS/editor noise
+.DS_Store
+.idea/
+.vscode/
+
+# Large/generated reconstruction artifacts
+*_output/
+*_subset/
+box_frames_cleaned*/
+dataset_ready/e2e_run/
+dataset_ready/frames/
+dataset_ready/frames_pose_*/
+dataset_ready/*.ply
+dataset_ready/*.npy
+dataset_ready/*.csv
+colmap_output*/
+eth3d_converted/
+eth3d_pipes/
+opencv_matches.db
+video_dataset/
+videoo.mp4
+Truck-2/
+Truck-2_Cleaned/
+Truck-2-subset/
+chessImages/
+
+# Keep final deliverables tracked if desired
+!final_box_3d/

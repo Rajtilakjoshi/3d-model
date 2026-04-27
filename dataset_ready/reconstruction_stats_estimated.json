@@ -1,0 +1,20 @@
+[
+  {
+    "frames": 10,
+    "pairs_processed": 9,
+    "total_matches": 3417,
+    "sparse_points": 3350
+  },
+  {
+    "frames": 20,
+    "pairs_processed": 19,
+    "total_matches": 7936,
+    "sparse_points": 6640
+  },
+  {
+    "frames": 51,
+    "pairs_processed": 50,
+    "total_matches": 24653,
+    "sparse_points": 13132
+  }
+]
