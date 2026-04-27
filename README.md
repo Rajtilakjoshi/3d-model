@@ -86,3 +86,4 @@ photogrammetry reconstruct dataset_ready/frames_pose_estimated/*.jpg --intrinsic
 - `src/photogrammetry/` contains the pipeline code.
 - `tests/` contains unit tests.
 - `dataset_ready/` example prepared dataset.
+# 3d-model
